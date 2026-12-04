@@ -1,4 +1,4 @@
-# agy — Antigravity CLI plugin for Claude Code
+# agy-plugin-cc — Google Antigravity CLI Plugin for Claude Code
 
 Use Google's [Antigravity CLI (`agy`)](https://antigravity.google/) from
 inside Claude Code. Delegate tasks to the `agy:runner` subagent, run quick
