@@ -1,5 +1,9 @@
 # agy-plugin-cc — Google Antigravity CLI Plugin for Claude Code
 
+<p align="center">
+  <img src="./assets/hero.gif" width="100%" alt="Claude Code running agy plugin commands: /agy:ask returns an Antigravity reply, /agy:delegate hands a task to the agy:runner subagent in the background, /agy:status shows its step progress, /agy:review --base main lists findings, and /agy:image saves a generated PNG. A rail below names all ten /agy: commands: setup, ask, delegate, research, image, review, models, status, cleanup, help." />
+</p>
+
 Use Google's [Antigravity CLI (`agy`)](https://antigravity.google/) from
 inside Claude Code. Delegate tasks to the `agy:runner` subagent, run quick
 prompts, or get a second-opinion code review — without leaving your editor.
