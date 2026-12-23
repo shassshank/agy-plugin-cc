@@ -45,12 +45,11 @@ Then invoke the `agy:runner` subagent with that prompt as
   prompt text handed to the `agy:runner` subagent so runner can forward it to
   the wrapper script. If no model is given, omit `--model` entirely and let
   `agy` use its own default (for an explicit pick, the top Gemini tier `agy models`
-  lists, such as `gemini-4-hydrogen-xhigh`, or `claude-opus-4-6-thinking`
-  works well for research).
+  lists, such as `gemini-4-hydrogen-xhigh`, works well for research).
 
-Models can be specified by exact id (e.g. `claude-opus-4-6-thinking`,
-`gemini-3.8-flash-high`) or canonical display label (e.g.
-`"Claude Opus 4.6 (Thinking)"`). Run `/agy:models` to see available models and
+Models can be specified by exact id (e.g. `gemini-4-hydrogen-xhigh`,
+`gemini-helium-high`) or canonical display label (e.g.
+`"Gemini Hydrogen (XHigh)"`). Run `/agy:models` to see available models and
 recommendations.
 
 ## Response style

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # agy-run.sh — Claude Code wrapper around Google Antigravity CLI (`agy`).
-# Subcommands: check | ask | review | image | models | status | cleanup | help.
+# Subcommands: check | ask | review | image | models | usage | status | cleanup | help.
 # `--model` is passed straight through to agy's own native --model flag.
 
 set -euo pipefail
@@ -78,15 +78,16 @@ JSON
   auth="$(auth_status "$path")"
   local warning=""
   if version_lt "$version" "$MIN_AGY_VERSION"; then
-    warning="agy $version is older than $MIN_AGY_VERSION, which this plugin is tested on; older versions can report a successful run as an error (exit 3) after a retried model request. Update with: agy update"
+    warning="agy $version is older than $MIN_AGY_VERSION, the oldest version this plugin recommends; older versions can hang when a run ends with an error, or silently delete text on a malformed file edit. Update with: agy update"
   fi
   printf '{ "installed": true, "path": "%s", "version": "%s", "auth": "%s", "warning": "%s", "error": "" }\n' \
     "$(j_esc "$path")" "$(j_esc "$version")" "$(j_esc "$auth")" "$(j_esc "$warning")"
 }
 
-# Oldest agy release the plugin is tested on: 1.5.13 stopped reporting
-# `status: ERROR` for runs that succeeded after a retried model request.
-MIN_AGY_VERSION="1.5.13"
+# Oldest agy release without a warning: 1.6.2 stopped print mode hanging
+# when a run ends with an error mid-tool, and rejects file edits that lack
+# their replacement text instead of deleting the matched text.
+MIN_AGY_VERSION="1.6.2"
 
 # version_lt A B: succeeds when x.y.z version A is older than B.
 version_lt() {
@@ -112,7 +113,7 @@ require_ready() {
   fi
   if [ "$(auth_status "$path")" = "missing" ]; then
     echo "error: agy is not authenticated." >&2
-    echo "       run \`agy\` once interactively to sign in, or export GEMINI_API_KEY" >&2
+    echo "       run \`agy login\` in a terminal (add --no-browser over SSH), or export GEMINI_API_KEY" >&2
     exit 1
   fi
   echo "$path"
@@ -120,7 +121,8 @@ require_ready() {
 
 # read_only_settings: print a JSON object for agy's per-run `--settings`
 # flag that denies the file-edit tool (`write_file`), so a review or a
-# question cannot change the working tree. Since agy 1.5.7 headless runs
+# question cannot change the working tree. The `write_file` rule also covers
+# agy's separate `edit_file` tool. Since agy 1.5.7 headless runs
 # default to Auto mode, which approves workspace edits without asking.
 # The user's own `permissions` from settings.json are carried over (in
 # case agy replaces the whole object rather than merging it). Reads and
@@ -194,6 +196,15 @@ run_agy_stream() {
   label="${label%%$'\n'*}"
   label="${label:0:120}"
 
+  # Note whether this run continues an existing conversation: `cleanup
+  # --conversations` only deletes conversations the plugin itself started.
+  local resumed=0
+  for a in "$@"; do
+    case "$a" in
+      -c|--continue|--continue=*|-r|-r=*|--resume|--resume=*|--conversation|--conversation=*) resumed=1 ;;
+    esac
+  done
+
   dir="$(runs_dir)"
   run_id="$(date +%Y%m%d-%H%M%S)-$$"
   log_file="$dir/$run_id.log"
@@ -206,7 +217,7 @@ run_agy_stream() {
   err_file="$(mktemp "${TMPDIR:-/tmp}/agy_err.XXXXXX")"
   set +e
   "$path" "$@" --output-format stream-json 2>"$err_file" \
-    | AGY_RUN_LABEL="$label" AGY_CLAUDE_SESSION="${CLAUDE_CODE_SESSION_ID:-}" AGY_WRAPPER_PID="$$" \
+    | AGY_RUN_LABEL="$label" AGY_CLAUDE_SESSION="${CLAUDE_CODE_SESSION_ID:-}" AGY_WRAPPER_PID="$$" AGY_RUN_RESUMED="$resumed" \
       python3 "$script_dir/agy-stream.py" "$log_file" "$status_file"
   local -a st=("${PIPESTATUS[@]}")
   set -e
@@ -290,7 +301,7 @@ else:
     resp = data.get("response") or ""
 sys.stdout.write(resp if resp.endswith("\n") or not resp else resp + "\n")
 cid = data.get("conversation_id")
-if cid:
+if cid and not (data.get("status") == "ERROR" and data.get("num_turns") == 0):
     sys.stdout.write("\n[agy] conversation: %s (follow up with --conversation %s)\n" % (cid, cid))
 denied = data.get("denied_actions")
 if denied:
@@ -340,12 +351,18 @@ fetch_models_raw() {
   err_file="$(mktemp "${TMPDIR:-/tmp}/agy_models_err.XXXXXX")"
   local raw_output rc=0
   raw_output="$("$path" models 2>"$err_file")" || rc=$?
-  if [ "$rc" -ne 0 ]; then
+  # Keep only model rows, and never cache a reply without any.
+  local rows
+  rows="$(printf '%s\n' "$raw_output" | grep $'\t' || true)"
+  if [ "$rc" -ne 0 ] || [ -z "$rows" ]; then
     cat "$err_file" >&2
+    [ -s "$err_file" ] || printf '%s\n' "${raw_output:-error: agy returned no models}" >&2
     rm -f "$err_file"
+    [ "$rc" -ne 0 ] || rc=1
     exit "$rc"
   fi
   rm -f "$err_file"
+  raw_output="$rows"
 
   printf '%s\n' "$raw_output" > "$cache_file"
 
@@ -356,11 +373,27 @@ fetch_models_raw() {
   printf '%s\n' "$raw_output"
 }
 
+# models [--refresh] [--raw]: --refresh drops the session's cached list
+# first; --raw prints agy's own "<id>\t<label>" rows (for session-models.sh).
 cmd_models() {
+  local refresh=0 raw=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --refresh) refresh=1 ;;
+      --raw) raw=1 ;;
+      *) echo "error: unknown models flag '$1'" >&2; exit 64 ;;
+    esac
+    shift
+  done
+  [ "$refresh" -eq 1 ] && rm -f "$(models_cache_file)"
   local path
   path="$(require_ready)"
   local raw_output
   raw_output="$(fetch_models_raw "$path")"
+  if [ "$raw" -eq 1 ]; then
+    printf '%s\n' "$raw_output"
+    return 0
+  fi
 
   # Recommendations are derived from whatever `agy models` returned
   # (family/tier/version parsed from each id) -- there is no hardcoded
@@ -379,6 +412,63 @@ cmd_models() {
       printf '%-26s %-30s\n' "$mid" "$label"
     done <<< "$raw_output"
   fi
+}
+
+# usage: remaining account quota per model group, from `agy usage --json`
+# (agy >= 1.5.22). Costs no quota and starts no conversation.
+cmd_usage() {
+  local path version
+  path="$(require_ready)"
+  version="$("$path" --version 2>/dev/null | head -n1 || true)"
+  if version_lt "$version" "1.5.22"; then
+    echo "error: agy $version has no \`usage\` command (needs 1.5.22+). Update with: agy update" >&2
+    exit 1
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    "$path" usage </dev/null
+    return
+  fi
+  local out rc=0
+  out="$("$path" usage --json </dev/null)" || rc=$?
+  printf '%s' "$out" | python3 -c '
+import datetime, json, sys
+raw = sys.stdin.read()
+try:
+    result = json.loads(raw)
+    groups = result["command"]["data"]["groups"]
+    assert isinstance(groups, list)
+except (ValueError, KeyError, TypeError, AssertionError):
+    # Error, or a shape this script does not know: show what agy said.
+    result = result if "result" in globals() and isinstance(result, dict) else {}
+    text = result.get("response") or result.get("error") or raw
+    print(text.rstrip() or "agy returned no quota information.")
+    sys.exit(0 if result.get("status") == "SUCCESS" or (raw.strip() and not result) else 3)
+
+def resets(stamp):
+    try:
+        t = datetime.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    except (TypeError, ValueError):
+        return ""
+    mins = int((t - datetime.datetime.now(datetime.timezone.utc)).total_seconds() // 60)
+    if mins <= 0:
+        return "resets now"
+    d, h, m = mins // 1440, mins % 1440 // 60, mins % 60
+    return "resets in " + ("%dd %dh" % (d, h) if d else "%dh %02dm" % (h, m) if h else "%dm" % m)
+
+for g in groups:
+    print(g.get("name") or "Quota")
+    if g.get("description"):
+        print("  " + g["description"])
+    for b in g.get("buckets") or []:
+        frac = b.get("remaining_fraction")
+        left = "%3d%% left" % int(frac * 100) if isinstance(frac, (int, float)) else "quota info unavailable"
+        name = (b.get("name") or b.get("id") or "limit").replace(" Remaining", "")
+        when = resets(b.get("reset_time"))
+        print("  %-18s %s%s" % (name, left, " · " + when if when else ""))
+if not groups:
+    print((result.get("response") or "").rstrip() or "agy reported no quota limits for this account.")
+' || { local prc=$?; [ "$rc" -eq 0 ] && rc="$prc"; }
+  return "$rc"
 }
 
 cmd_ask() {
@@ -428,6 +518,13 @@ cmd_ask() {
 
   local path
   path="$(require_ready)"
+  # --read-only is ours, not agy's: accept it after agy-native flags too,
+  # rather than letting agy reject it as an unknown flag.
+  local rest=() a
+  for a in "$@"; do
+    if [ "$a" = "--read-only" ]; then read_only=1; else rest+=("$a"); fi
+  done
+  set -- "${rest[@]+"${rest[@]}"}"
   if [ "$read_only" -eq 1 ]; then
     add_read_only_guard "$@"
     set -- "$@" "${READ_ONLY_ARGS[@]+"${READ_ONLY_ARGS[@]}"}"
@@ -806,21 +903,24 @@ for r in runs:
 PY
 }
 
-# cleanup [--stop] [--all] [<conversation-id|run-id>...]: delete run
+# cleanup [--stop] [--all] [--conversations] [<conversation-id|run-id>...]: delete run
 # records (progress log + status file) once Claude is done with them.
 # Default scope: finished runs started by this Claude session
 # (CLAUDE_CODE_SESSION_ID). --all widens it to every session's finished
 # runs. --stop also ends this session's still-running agy runs (SIGTERM to
 # agy, the wrapper's child) and removes their records. Ids select runs
 # explicitly (finished ones, or running ones with --stop). agy's own
-# conversation history is not touched: agy has no headless way to delete
-# a conversation, and `--conversation <id>` keeps working afterwards.
+# conversation history is kept, so `--conversation <id>` keeps working,
+# unless --conversations is given: that also deletes, for good, the agy
+# conversations the removed runs started (`agy conversations clean`).
+# Conversations a run merely resumed may be the user's own and are kept.
 cmd_cleanup() {
-  local stop=0 all=0 ids=()
+  local stop=0 all=0 convs=0 ids=() agy_bin=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --stop) stop=1 ;;
       --all) all=1 ;;
+      --conversations) convs=1 ;;
       -*) echo "error: unknown cleanup flag '$1'" >&2; exit 64 ;;
       *) ids+=("$1") ;;
     esac
@@ -830,10 +930,20 @@ cmd_cleanup() {
     echo "error: cleanup needs python3." >&2
     exit 1
   fi
-  python3 - "$(runs_dir)" "$stop" "$all" "${CLAUDE_CODE_SESSION_ID:-}" "${ids[@]+"${ids[@]}"}" <<'PY'
+  if [ "$convs" -eq 1 ]; then
+    local version
+    agy_bin="$(find_agy | head -n1)" || { echo "error: --conversations needs agy, which is not installed." >&2; exit 127; }
+    version="$("$agy_bin" --version 2>/dev/null | head -n1 || true)"
+    if version_lt "$version" "1.5.19"; then
+      echo "error: agy $version cannot delete conversations (needs 1.5.19+). Update with: agy update" >&2
+      exit 1
+    fi
+  fi
+  AGY_CLEAN_BIN="$agy_bin" python3 - "$(runs_dir)" "$stop" "$all" "${CLAUDE_CODE_SESSION_ID:-}" "${ids[@]+"${ids[@]}"}" <<'PY'
 import glob, json, os, signal, subprocess, sys, time
 d, stop, all_sessions, session = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1", sys.argv[4]
 ids = set(sys.argv[5:])
+agy_bin = os.environ.get("AGY_CLEAN_BIN", "")  # set only with --conversations
 
 def alive(pid):
     try:
@@ -866,6 +976,7 @@ def stop_run(st):
     return hit
 
 removed, stopped, kept_running, skipped_other = [], [], 0, 0
+started_convs, resumed_convs, live_convs = set(), set(), set()
 for path in sorted(glob.glob(os.path.join(d, "*.json"))):
     try:
         with open(path, encoding="utf-8") as f:
@@ -876,6 +987,9 @@ for path in sorted(glob.glob(os.path.join(d, "*.json"))):
     running = st.get("status") == "running" and alive(st.get("pid"))
     named = bool(ids) and (run_id in ids or st.get("conversation_id") in ids)
     mine = bool(session) and st.get("claude_session") == session
+    conv = st.get("conversation_id")
+    if running and conv:
+        live_convs.add(conv)
     if ids and not named:
         continue
     if not ids and not (mine or all_sessions):
@@ -893,12 +1007,17 @@ for path in sorted(glob.glob(os.path.join(d, "*.json"))):
                 if not alive(st.get("pid")):
                     break
                 time.sleep(0.1)
+            if not alive(st.get("pid")):
+                live_convs.discard(conv)
     for p in (path, path[:-5] + ".log"):
         try:
             os.remove(p)
         except OSError:
             pass
     removed.append(run_id)
+    if conv:
+        # Records from before 1.0.0 lack "resumed": treat as not ours.
+        (started_convs if st.get("resumed") is False else resumed_convs).add(conv)
 
 for log in glob.glob(os.path.join(d, "*.log")):
     if not os.path.exists(log[:-4] + ".json") and (all_sessions or log[:-4].rsplit("/", 1)[-1] in ids):
@@ -917,11 +1036,76 @@ if kept_running:
 if skipped_other and not removed:
     print("%d record%s from other or earlier Claude sessions left alone (use --all)." % (
         skipped_other, "" if skipped_other == 1 else "s"))
-print("agy's own conversation history is unchanged; --conversation <id> still works.")
+if not agy_bin:
+    print("agy's own conversation history is unchanged; --conversation <id> still works.")
+    sys.exit(0)
+
+deleted, failed = [], []
+for conv in sorted(started_convs - live_convs):
+    # One at a time: agy rejects the whole list when any id is unknown.
+    try:
+        r = subprocess.run([agy_bin, "conversations", "clean", "--yes", conv],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        err = "" if r.returncode == 0 else (r.stderr or r.stdout).strip()[:200] or "exit %d" % r.returncode
+    except (OSError, subprocess.TimeoutExpired) as e:
+        err = str(e)
+    if err:
+        failed.append("%s: %s" % (conv, err))
+    else:
+        deleted.append(conv)
+print("deleted %d agy conversation%s%s" % (
+    len(deleted), "" if len(deleted) == 1 else "s", " (" + ", ".join(deleted) + ")." if deleted else "."))
+kept = sorted((resumed_convs - started_convs) | (started_convs & live_convs))
+if kept:
+    print("kept %d conversation%s these runs only resumed, or that are still in use (%s); delete with: agy conversations clean <id>" % (
+        len(kept), "" if len(kept) == 1 else "s", ", ".join(kept)))
+if failed:
+    print("could not delete:\n  " + "\n  ".join(failed))
+    sys.exit(1)
 PY
 }
 
+# help: every command, what it is for and an example. help --all: reference.
 cmd_help() {
+  cat <<'HELP'
+agy plugin: use Google's Antigravity CLI (agy) from Claude Code
+
+Ask and delegate
+  /agy:ask <prompt>         Quick question or second opinion. Can't edit files.
+                              /agy:ask is this lock-free queue linearizable?
+  /agy:delegate <task>      Hand over a coding, refactor or debugging task.
+                            agy edits your files. Add --background if it's long.
+                              /agy:delegate --background fix the flaky CI tests
+  /agy:research <topic>     In-depth investigation with sources.
+                              /agy:research --background compare CRDT libraries
+  /agy:review [focus]       Review your uncommitted changes, or a whole branch
+                            with --base. Reports problems, doesn't edit.
+                              /agy:review --base main focus on error handling
+  /agy:image <description>  Generate an image; --output saves it in your project.
+                              /agy:image --output hero.png isometric desk
+
+Check
+  /agy:status [id]          See what running and recent agy runs are doing.
+  /agy:usage                See how much quota is left and when it resets.
+  /agy:models               See which models you can use, and for what.
+
+Set up and tidy
+  /agy:setup                Check that agy is installed and signed in.
+  /agy:cleanup              Remove this session's finished run records.
+  /agy:help                 Show this list. --all adds every flag, exit code
+                            and setting.
+
+Common options (put them before the text)
+  --model <id>              Choose a model from /agy:models.
+  --effort low|medium|high  How hard the model thinks.
+  --conversation <id>       Follow up on an earlier run; every reply ends with
+                            its id.
+
+You can also just ask Claude, e.g. "ask agy to review this file".
+HELP
+}
+
+cmd_help_all() {
   cat <<'HELP'
 /agy:* commands (Claude Code plugin for the Antigravity CLI)
 
@@ -940,13 +1124,18 @@ Slash commands
                                         Always read-only: agy's file-edit tool is denied.
   /agy:image [--model M] [--name S] [--output P] <description>
                                         Generate an image via agy's built-in tool.
-  /agy:models                           List available models with recommended use cases.
+  /agy:models [--refresh]               List available models with recommended use cases
+                                        (--refresh: refetch the session's cached list).
+  /agy:usage                            Remaining account quota and reset times.
   /agy:status [--all] [ID]              Progress of agy runs (background delegations
                                         included); ID shows one run's progress log.
-  /agy:cleanup [--stop] [--all] [ID...] Remove this session's finished run records
+  /agy:cleanup [--stop] [--all] [--conversations] [ID...]
+                                        Remove this session's finished run records
                                         (--stop also ends its running agy runs;
-                                        --all: every session's finished runs).
-  /agy:help                             This help.
+                                        --all: every session's finished runs;
+                                        --conversations: also permanently delete
+                                        the agy conversations those runs started).
+  /agy:help [--all]                     Commands and their uses; --all: this reference.
 
 Model selection (--model)
   Pass the model's exact identifier or display label from `agy models`
@@ -954,9 +1143,9 @@ Model selection (--model)
   The list depends on how you sign in (Google account, API key, Vertex AI).
 
   Examples:
-    --model claude-opus-4-6-thinking
-    --model "Claude Opus 4.6 (Thinking)"
-    --model gemini-3.8-flash-high
+    --model gemini-4-hydrogen-xhigh
+    --model "Gemini Hydrogen (XHigh)"
+    --model gemini-helium-low
 
 How --model works
   The plugin forwards the model value directly to agy's own native
@@ -985,7 +1174,9 @@ Progress (stream-json)
   --output-format json result.
 
 Useful agy-native flags (passed straight through)
-  --effort low|medium|high|xhigh|max   Reasoning effort for this call.
+  --effort none|low|medium|high|xhigh|max
+                                       Reasoning effort for this call (agy
+                                       rejects levels the model lacks).
   --conversation <id>                  Continue a previous conversation
                                        (agy 1.5.16 aliases: -r, --resume).
   --add-dir <path>                     Add a directory to agy's workspace.
@@ -1008,14 +1199,16 @@ Useful agy-native flags (passed straight through)
 Exit codes
   0 ok · 1 not authenticated / no diff / bad model · 3 agy model or agent
   error, e.g. no model capacity (see the `[agy] error:` / AGY_ERROR line on
-  stderr; any partial response is still printed) · 64 bad wrapper usage ·
+  stderr, whose "retryable" field says whether to try again; any partial
+  response is still printed) · 64 bad wrapper usage ·
   124 print timeout hit (partial reply; follow up with --conversation) ·
   127 agy not installed.
 
 Underlying CLI
   Run `agy --help` for agy's own flags. Subcommands:
-  acp, agents, changelog, help, install, mcp, mic-serve, models,
-  plugin/plugins, remote-control, update.
+  acp, agents, agentview, changelog, conversations, help, install, login,
+  logout, mcp, mic-serve, models, plugin/plugins, remote-control, server,
+  update, usage.
 HELP
 }
 
@@ -1025,10 +1218,15 @@ main() {
     ask)     shift;     cmd_ask "$@" ;;
     review)  shift;     cmd_review "$@" ;;
     image)   shift;     cmd_image "$@" ;;
-    models)             cmd_models ;;
+    models)  shift;     cmd_models "$@" ;;
+    usage)              cmd_usage ;;
     status)  shift;     cmd_status "$@" ;;
     cleanup) shift;     cmd_cleanup "$@" ;;
-    help|-h|--help|"")  cmd_help ;;
+    help|-h|--help|"")
+      case "${2:-}" in
+        --all) cmd_help_all ;;
+        *)     cmd_help ;;
+      esac ;;
     *)                  echo "error: unknown subcommand '$1'" >&2; cmd_help >&2; exit 64 ;;
   esac
 }

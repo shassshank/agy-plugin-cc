@@ -27,9 +27,9 @@ $ARGUMENTS
 - To follow up on an earlier delegation, pass the `--conversation <id>` from
   that run's `[agy] conversation:` line — agy resumes with its full history.
 
-Models can be specified by exact id (e.g. `gemini-3.8-flash-high`,
-`claude-opus-4-6-thinking`) or canonical display label (e.g.
-`"Claude Opus 4.6 (Thinking)"`). Run `/agy:models` to see available models and
+Models can be specified by exact id (e.g. `gemini-helium-high`,
+`gemini-4-hydrogen-xhigh`) or canonical display label (e.g.
+`"Gemini Hydrogen (XHigh)"`). Run `/agy:models` to see available models and
 recommendations.
 
 ## Response style

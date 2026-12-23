@@ -16,7 +16,7 @@ $ARGUMENTS
 ## How to invoke
 
 If the user's text begins with `--model <value>` (or `--model=<value>`, e.g.
-`--model claude-opus-4-6-thinking rest of prompt…`), extract the flag and its
+`--model gemini-4-hydrogen-xhigh rest of prompt…`), extract the flag and its
 value and pass it as an argument before the heredoc. Anything else stays as the
 prompt body.
 
@@ -37,13 +37,13 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/agy-run.sh" ask --read-only --model <model> 
 PROMPT_EOF2
 ```
 
-Other leading agy-native flags — `--effort <low|medium|high|xhigh|max>`,
+Other leading agy-native flags — `--effort <none|low|medium|high|xhigh|max>`,
 `--conversation <id>`, `--sandbox`, `--add-dir <path>`, `--print-timeout <dur>`
 — are also extracted and passed as arguments before the heredoc, e.g.
 `ask --effort high --conversation <id> <<'PROMPT_EOF2'`.
 
-Pass the model's exact identifier (e.g. `claude-opus-4-6-thinking`,
-`gemini-3.8-flash-high`) or canonical display label (e.g. `"Claude Opus 4.6 (Thinking)"`).
+Pass the model's exact identifier (e.g. `gemini-4-hydrogen-xhigh`,
+`gemini-helium-high`) or canonical display label (e.g. `"Gemini Hydrogen (XHigh)"`).
 Run `/agy:models` to see available models and recommendations.
 
 Notes:

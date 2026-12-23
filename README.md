@@ -31,13 +31,17 @@ just Bash and `agy`.
   to review your uncommitted changes (including untracked files), or a whole
   branch with `--base main`. Read-only: agy reports problems, it doesn't fix
   them.
-- **`/agy:models`** — list available models with curated recommendations.
+- **`/agy:models [--refresh]`** — list available models with curated recommendations.
+- **`/agy:usage`** — remaining account quota (weekly and 5-hour limits) and
+  when it resets. Uses no quota itself.
 - **`/agy:status [--all] [<id>]`** — progress of running and recent agy runs (background
   delegations too): step checklist, tool calls, edited files, last activity.
-- **`/agy:cleanup [--stop] [--all] [<id>]`** — remove this session's finished agy run records
-  (`--stop` also ends its running runs). Claude runs it itself when it is
+- **`/agy:cleanup [--stop] [--all] [--conversations] [<id>]`** — remove this session's finished agy run records
+  (`--stop` also ends its running runs; `--conversations` also deletes the
+  agy conversations they started). Claude runs it itself when it is
   done with agy for a task.
-- **`/agy:help`** — show all commands and model selection guide.
+- **`/agy:help [--all]`** — every command and what it is for; `--all` adds all
+  flags, exit codes and settings.
 - **`agy:runner` subagent** — thin forwarding wrapper around the Antigravity
   CLI; available as `subagent_type: "agy:runner"` for programmatic
   delegation.
@@ -48,9 +52,10 @@ just Bash and `agy`.
   (`/plugin marketplace add …`).
 - **Antigravity CLI (`agy`)** installed locally. `/agy:setup` can install it
   on first run.
-- **Auth** for `agy`: Google sign-in (after one interactive run of `agy`;
+- **Auth** for `agy`: Google sign-in (`agy login`;
   stored in the OS keychain), `GEMINI_API_KEY` exported in your shell, or
-  Application Default Credentials with `AGY_ADC_AUTH`. Tested on agy 1.5.13+.
+  Application Default Credentials with `AGY_ADC_AUTH`. Tested on agy 1.6.3;
+  1.6.2 or newer recommended.
 - **Bash** and **git** in `PATH`. macOS, Linux, or WSL.
 
 ## Install
@@ -76,8 +81,8 @@ installer:
 curl -fsSL https://antigravity.google/cli/install.sh | bash
 ```
 
-If `agy` is installed but not logged in, run `agy` once interactively in your
-terminal to sign in — or export `GEMINI_API_KEY`.
+If `agy` is installed but not logged in, run `agy login` in your terminal
+(`--no-browser` over SSH) — or export `GEMINI_API_KEY`.
 
 ## Updating
 
@@ -170,7 +175,28 @@ When the agy work for a task is done, Claude runs `/agy:cleanup` on its own
 to remove the finished run records it created. You can run it too:
 `--stop` also ends this session's runs that are still going, and `--all`
 clears records from every session. agy keeps its own conversation history,
-so `--conversation <id>` follow-ups still work after cleanup.
+so `--conversation <id>` follow-ups still work after cleanup. To delete
+those conversations for good as well, ask for it explicitly:
+
+```text
+/agy:cleanup --conversations
+```
+
+Only conversations the removed runs started are deleted. One that a run
+merely resumed with `--conversation` may be yours, so it is kept.
+
+### Check your quota
+
+```text
+/agy:usage
+```
+
+```text
+Gemini Models
+  Models within this group: Gemini Helium, Gemini Hydrogen
+  Weekly Limit        81% left · resets in 6d 10h
+  Five Hour Limit     96% left · resets in 4h 57m
+```
 
 ### Review the current diff
 
@@ -191,19 +217,21 @@ a timed-out run exits `124` and can be continued with `--conversation <id>`.
 ### Pick a specific model
 
 ```text
-/agy:delegate --model claude-sonnet-4-6 fix the off-by-one in pagination
-/agy:delegate --model claude-opus-4-6-thinking write a high-coverage test for the cache layer
-/agy:ask --model claude-opus-4-6-thinking "explain Go's escape analysis"
-/agy:review --model gemini-3.8-flash-high
+/agy:delegate --model gemini-helium-high fix the off-by-one in pagination
+/agy:delegate --model gemini-4-hydrogen-xhigh write a high-coverage test for the cache layer
+/agy:ask --model gemini-4-hydrogen-xhigh "explain Go's escape analysis"
+/agy:review --model gemini-helium-high
 /agy:research --model gemini-4-hydrogen-xhigh compare CRDT libraries for offline sync
 ```
 
-Pass either the model's exact identifier (e.g. `claude-opus-4-6-thinking`,
-`gemini-3.8-flash-high`) or canonical display label (e.g.
-`"Claude Opus 4.6 (Thinking)"`). Run `/agy:models` to view all available
-models alongside curated recommendations.
+Pass either the model's exact identifier (e.g. `gemini-4-hydrogen-xhigh`,
+`gemini-helium-high`) or canonical display label (e.g.
+`"Gemini Hydrogen (XHigh)"`). Run `/agy:models` to view all available
+models alongside curated recommendations. The list depends on your account
+and sign-in method; Claude, Gemini Flash and GPT-OSS models appear only for
+some.
 
-Tune reasoning depth on any call with `--effort low|medium|high|xhigh|max`:
+Tune reasoning depth on any call with `--effort none|low|medium|high|xhigh|max`:
 
 ```text
 /agy:ask --effort high is this lock-free queue actually linearizable?
@@ -217,7 +245,7 @@ by `agy` and unaffected by this plugin.
 
 ```text
 /agy:research what's the current state of WebGPU support across browsers in 2026?
-/agy:research --background --model claude-opus-4-6-thinking survey post-quantum signature schemes used in TLS
+/agy:research --background --model gemini-4-hydrogen-xhigh survey post-quantum signature schemes used in TLS
 ```
 
 The command wraps your topic in a research-oriented preamble (background,
@@ -263,7 +291,7 @@ Claude Code  →  /agy:*  →  agy:runner subagent  →  agy-run.sh  →  agy -p
   0 — or the run ended without a result; `124` when `--print-timeout` cut
   the run short.
 - `/agy:ask` and `/agy:review` stay read-only by passing agy a per-run
-  `--settings` override that denies its file-edit tool (`write_file`),
+  `--settings` override that denies its file-edit tools (`write_file`, `edit_file`),
   keeping your own permission rules. Headless agy otherwise runs in Auto
   mode (agy 1.5.7+), which approves workspace edits.
 - The `agy:runner` subagent is a *forwarder*: it invokes the wrapper exactly
@@ -279,10 +307,17 @@ context on startup, resume, `/clear` and compaction. It tells Claude, for
 example, to reuse `--conversation <id>` for follow-ups instead of `-c`, when
 to raise `--effort`, when to use `--base` or `--json-schema`, how to
 handle exit codes `3` and `124`, to check background work with
-`/agy:status`, and to run `/agy:cleanup` when it is done with agy for a
+`/agy:status` and quota with `/agy:usage`, and to run `/agy:cleanup` when it is done with agy for a
 task. The longer version lives in the
 `agy:usage-guide` skill. Turn the hook off with
 `export AGY_NO_SESSION_GUIDE=1`.
+
+A second hook ([`session-models.sh`](./plugins/agy/scripts/session-models.sh))
+adds the model ids your account can use right now, so Claude only picks models
+that exist. It runs `agy models` when a session starts, resumes or is cleared
+(about 2 seconds, at most 8) and reuses that list after compaction. If agy
+can't answer, Claude gets the last known list, marked with its date. Turn it
+off with `export AGY_NO_SESSION_MODELS=1`.
 
 ## Configuration
 
@@ -302,6 +337,7 @@ Environment variables the plugin reads:
 | `AGY_PLAIN_OUTPUT=1` | agy's raw text output, without the conversation line |
 | `AGY_REVIEW_MAX_INLINE_BYTES` | Diff size above which `/agy:review` hands agy a file (default 200000) |
 | `AGY_NO_SESSION_GUIDE=1` | Turn off the SessionStart usage guide |
+| `AGY_NO_SESSION_MODELS=1` | Turn off adding the live model list at session start |
 | `AGY_NO_UPDATE_CHECK=1` | Turn off the daily update check |
 
 Local files the plugin writes: run records (progress log + status JSON,

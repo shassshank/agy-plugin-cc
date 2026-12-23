@@ -1,5 +1,6 @@
 ---
 description: List available Antigravity models and curated recommendations
+argument-hint: "[--refresh]"
 allowed-tools: Bash(bash:*)
 ---
 
@@ -12,6 +13,9 @@ as a collapsed tool result.
 ```
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/agy-run.sh" models
 ```
+
+The list is fetched once per session. Add `--refresh` if the user passed it,
+or if the list may have changed (e.g. they signed in to another account).
 
 After the Bash call completes, copy the full stdout into your response inside
 a ``` code block.

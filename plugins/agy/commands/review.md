@@ -51,8 +51,8 @@ runs read-only: the wrapper denies agy's file-edit tool for the run, so agy
 reports problems instead of fixing them. To have agy fix what it found, use
 `/agy:delegate --conversation <id> fix what you found`.
 
-Pass the model's exact identifier (e.g. `claude-opus-4-6-thinking`,
-`gemini-3.8-flash-high`) or canonical display label. Run `/agy:models` to see
+Pass the model's exact identifier (e.g. `gemini-4-hydrogen-xhigh`,
+`gemini-helium-high`) or canonical display label. Run `/agy:models` to see
 available models and recommendations.
 
 Return Antigravity's response verbatim. If there is no diff, the wrapper will

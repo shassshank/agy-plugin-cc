@@ -1,6 +1,6 @@
 ---
 name: usage-guide
-description: Use when deciding whether to delegate a task to the agy plugin (Google Antigravity CLI) instead of handling it directly, when picking which agy command, model, or flag (--effort, --conversation, --print-timeout, --base, --json-schema, --mode) to use, when checking on a running or background agy task (/agy:status), or when finishing agy work and cleaning up (/agy:cleanup).
+description: Use when deciding whether to delegate a task to the agy plugin (Google Antigravity CLI) instead of handling it directly, when picking which agy command, model, or flag (--effort, --conversation, --print-timeout, --base, --json-schema, --mode) to use, when checking on a running or background agy task (/agy:status) or the remaining agy quota (/agy:usage), or when finishing agy work and cleaning up (/agy:cleanup).
 ---
 
 # agy Usage Guide
@@ -10,9 +10,10 @@ Decision aid for delegating tasks from Claude Code to Google Antigravity CLI (`a
 ## When to reach for agy
 - **Independent code review**: Run `/agy:review` to get an un-anchored, second-opinion code review on your local diff from a different model family before committing.
 - **Image generation**: Use `/agy:image` to create assets, diagrams, or UI mockups via Google Imagen (this plugin's only image-generation path).
-- **Model diversity & sanity checks**: Delegate difficult debugging problems, math/logic proofs, or architecture validation to Gemini or GPT-OSS models via `/agy:ask` or `/agy:delegate`.
+- **Model diversity & sanity checks**: Delegate difficult debugging problems, math/logic proofs, or architecture validation to Gemini models via `/agy:ask` or `/agy:delegate`.
 - **Background research**: Offload deep investigations and exploration with `/agy:research --background` to continue local development without blocking this session.
 - **Multimodal reasoning**: Analyze screenshots, UI layouts, or visual artifacts by passing image paths to Gemini's native multimodal context.
+- **Documents and media**: agy reads PDFs, Office/OpenDocument files, spreadsheets, audio and video from a path (agy 1.6.1+, within the model's supported formats). Name the pages, sheet or time range that matters.
 
 ## When NOT to delegate
 - **Trivial edits & quick lookups**: Simple file reads, regex searches, small typos, or single-line fixes are faster to execute directly in-session without CLI handoff latency.
@@ -23,7 +24,7 @@ Decision aid for delegating tasks from Claude Code to Google Antigravity CLI (`a
 Every `/agy:ask`, `/agy:delegate`, `/agy:research` and `/agy:review` run ends with `[agy] conversation: <id>`. Pass `--conversation <id>` on the next call to continue that agy conversation with its full history ("now also fix the tests", "expand section 2") instead of re-sending context.
 
 ## Read-only vs. editing
-- `/agy:ask` and `/agy:review` run read-only: the wrapper denies agy's file-edit tool (`write_file`) for the run. Reads and shell commands still work, so this guards against edits but is not a sandbox.
+- `/agy:ask` and `/agy:review` run read-only: the wrapper denies agy's file-edit tools (`write_file`, `edit_file`) for the run. Reads and shell commands still work, so this guards against edits but is not a sandbox.
 - `/agy:delegate` and `/agy:research` can edit. Headless agy runs in Auto mode (agy 1.5.7+): workspace edits are approved and commands run in agy's terminal sandbox.
 - User wants to approve before agy edits: `--mode plan` first, then `--conversation <id>` "proceed".
 - User wants agy to fix what a review found: `/agy:delegate --conversation <review id> fix what you found`.
@@ -37,17 +38,18 @@ Every `/agy:ask`, `/agy:delegate`, `/agy:research` and `/agy:review` run ends wi
 | `/agy:review` | Independent, read-only review of uncommitted changes (incl. untracked files), or a whole branch with `--base main`. |
 | `/agy:image` | Prompt-based image and visual asset generation via Imagen. |
 | `/agy:models` | Inspect live available models with curated use-case blurbs. |
+| `/agy:usage` | Remaining account quota per model group, with reset times. Costs no quota. |
 | `/agy:status` | Progress of running and recent agy runs, background delegations included; `/agy:status <id>` for one run's log. |
 | `/agy:cleanup` | Remove this session's finished run records once the agy work is done (`--stop` ends a run of yours you no longer need). |
-| `/agy:help` | Command reference, invocation syntax, and flag documentation. |
+| `/agy:help` | Every command and what it is for; `--all` adds flags, exit codes and settings. |
 
 ## Model-selection strategy
-Run `/agy:models` as the live source of truth for available models; the list depends on how the user signs in (Google account, API key or Vertex AI), so don't assume a model id exists without checking. Use `--effort low|medium|high|xhigh|max` to tune reasoning depth on any call. Rule of thumb:
-- **Fast lookups & simple edits**: Flash tier (`gemini-3.8-flash-high` / `-medium` / `-low`) for low-latency, low-cost tasks.
-- **Strong general default**: Gemini 4 Hydrogen (`gemini-4-hydrogen-high`, `-medium`, `-low`) when `agy models` lists it — the newest Gemini line.
-- **Hard multi-step & architecture**: the top tier `agy models` lists (e.g. `gemini-4-hydrogen-xhigh`), or `claude-opus-4-6-thinking` for deep reasoning and complex debugging.
-- **Everyday coding & review**: `claude-sonnet-4-6` for balanced speed, code quality, and diff evaluation.
-- **Second opinions**: `gpt-oss-120b-medium` for open-weight diversity checks and alternative reasoning angles.
+A SessionStart hook puts the live model ids in your context ("agy models available in this session"): pass only those to `--model`. `/agy:models` shows them with recommended uses, and `--refresh` refetches them; the list depends on how the user signs in (Google account, API key or Vertex AI), so don't assume a model id exists without checking. Use `--effort none|low|medium|high|xhigh|max` to tune reasoning depth on any call; agy rejects a level the model does not offer. Rule of thumb:
+- **Fast lookups & simple edits**: a low tier (`gemini-helium-low`, `gemini-4-hydrogen-low`).
+- **Strong general default**: `gemini-4-hydrogen-high` or `gemini-helium-high`.
+- **Hard multi-step & architecture**: the top tier `agy models` lists (e.g. `gemini-4-hydrogen-xhigh`).
+- **Other families**: Gemini Flash (`gemini-*-flash-*`), Claude (`claude-*`) and GPT-OSS (`gpt-oss-*`) are listed only for some accounts and sign-in methods. Use them for a second opinion when `/agy:models` shows them.
+- **Quota**: models in one group share a weekly and a 5-hour limit, and pricier tiers use it faster. Check `/agy:usage` before large or repeated delegations.
 
 ## Flag-selection rules
 Flags go before the prompt text; the wrapper forwards them to `agy`. A compact version of these rules is also injected into every session by the plugin's SessionStart hook (`AGY_NO_SESSION_GUIDE=1` turns it off).
@@ -55,7 +57,7 @@ Flags go before the prompt text; the wrapper forwards them to `agy`. A compact v
 | Situation | Use | Avoid |
 | :--- | :--- | :--- |
 | Follow-up on earlier agy work ("now also…", "fix what you found") | `--conversation <id>` from the previous `[agy] conversation:` line | `-c` / `--continue` (resumes the user's latest agy conversation, possibly their own terminal session); re-sending all context |
-| Lookup, trivial edit, quick sanity check | `--effort low`, a flash model | `--effort max` |
+| Lookup, trivial edit, quick sanity check | `--effort low`, a low model tier | `--effort max` |
 | Hard debugging, architecture, research, review of risky code | `--effort high` (or `xhigh`) | — |
 | Ordinary task | omit `--effort` and `--model` | guessing model ids — check `/agy:models` |
 | Delegation that must not run unbounded | `--print-timeout 20m` (review defaults to 15m, image to 10m, others unlimited) | — |
@@ -67,6 +69,8 @@ Flags go before the prompt text; the wrapper forwards them to `agy`. A compact v
 | User asked for restricted / unattended execution | `--sandbox` / `--dangerously-skip-permissions` | either one unprompted |
 | Long task, user wants to keep working | `--background` on `/agy:delegate` or `/agy:research` | — |
 | Done using agy for the current task (results relayed, nothing pending) | `/agy:cleanup` — removes this session's finished run records; `--conversation <id>` still works afterwards | leaving records behind; `--all` or `--stop` unless the user asked or you abandoned a run of yours |
+| Large or repeated delegations, or a quota error | `/agy:usage` for what is left and when it resets | retrying into an exhausted limit |
+| User wants agy's conversations gone too | `/agy:cleanup --conversations` (permanent; only those the plugin started) | using it unprompted |
 | "How is the agy task going?" / checking a background delegation | `/agy:status` (step progress, tool calls, edited files, last activity); `/agy:status <id>` for its log | waiting blindly, or starting a second copy |
 
 ## Token efficiency
@@ -74,7 +78,7 @@ Each handoff costs the prompt you write plus agy's full reply, which is relayed 
 - **Reuse conversations**: follow-ups go through `--conversation <id>`; never re-send context agy already has.
 - **Reference, don't paste**: give file paths and let agy read the repo (`--add-dir` for outside paths). Don't paste file contents or diffs; `/agy:review` collects the diff itself.
 - **Ask for compact output**: request a short summary or a list of changed files, or use `--json-schema` for exactly the fields you need.
-- **Match model and effort to the task**: a flash model with `--effort low` for lookups and trivial edits. Reserve `high`/`xhigh`/`max` and the top model tiers (`*-xhigh`, Opus) for genuinely hard problems.
+- **Match model and effort to the task**: a low tier or `--effort low` for lookups and trivial edits. Reserve `high`/`xhigh`/`max` and the top model tiers (`*-xhigh`) for genuinely hard problems.
 - **Don't block on long work**: `--background` on `/agy:delegate` and `/agy:research`, with `--print-timeout` to bound runaway runs.
 - **Plan before big edits**: `--mode plan` lets you check agy's approach cheaply before it touches files.
 - The `agy:runner` subagent runs on `haiku` because it only forwards one wrapper call. Don't give it reasoning work.
@@ -85,10 +89,10 @@ When the agy work for a task is finished and its results are relayed, run `/agy:
 
 ## Handling results
 - Relay agy's output verbatim, including the `[agy] conversation:` line.
-- Exit `3`: model/agent error (e.g. no capacity). Relay the `[agy] error:` line; retry once or suggest another `--model`.
+- Exit `3`: model/agent error (e.g. no capacity). Relay the `[agy] error:` line. Retry once only if the `AGY_ERROR` line says `"retryable":true`; otherwise suggest another `--model`, or check `/agy:usage` for a quota error.
 - Exit `124`: print timeout hit; the reply is partial. Continue with `--conversation <id>` or retry with a longer `--print-timeout`.
 - Exit `1` "not authenticated" or `127`: tell the user to run `/agy:setup`.
 - Every run prints `[agy] conversation: <id> (started)` on stderr as soon as agy starts, so even a killed run can be resumed with `--conversation <id>`; it ends with an `[agy] summary:` line (steps, tool calls, edited files, time, tokens). Use the summary's "edited:" list instead of asking agy which files it changed.
 - `[agy] denied actions` on stderr: agy was blocked from some actions (permissions or policy). Tell the user what was skipped; don't silently retry with `--dangerously-skip-permissions`.
 
-See `/agy:help` for full flag syntax and `/agy:models` for the live model list.
+See `/agy:help --all` for full flag syntax and `/agy:models` for the live model list.

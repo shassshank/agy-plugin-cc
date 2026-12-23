@@ -1,6 +1,6 @@
 ---
 description: Remove this session's finished agy run records (and optionally stop its running agy runs)
-argument-hint: "[--stop] [--all] [<conversation-id or run-id>...]"
+argument-hint: "[--stop] [--all] [--conversations] [<conversation-id or run-id>...]"
 allowed-tools: Bash(bash:*)
 ---
 
@@ -8,7 +8,7 @@ Clean up the agy runs this Claude session started, once you are done with
 them. Run, passing only the flags and ids the user gave (none by default):
 
 ```
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/agy-run.sh" cleanup [--stop] [--all] [<id>...]
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/agy-run.sh" cleanup [--stop] [--all] [--conversations] [<id>...]
 ```
 
 The user's request:
@@ -29,7 +29,12 @@ What it does:
   Only when the user asks for it.
 - Ids: clean up just those runs (conversation id or run id).
 
-agy's own conversation history is not deleted (agy has no headless way to
-do that), so `--conversation <id>` follow-ups keep working after cleanup.
+- `--conversations`: also permanently deletes the agy conversations that the
+  removed runs started (agy 1.5.19+). Conversations a run only resumed, or
+  that a running run still uses, are kept. This cannot be undone and ends
+  `--conversation <id>` follow-ups, so only use it when the user asks.
+
+Without `--conversations`, agy's own conversation history stays and
+`--conversation <id>` follow-ups keep working after cleanup.
 
 Relay the wrapper's output in one or two lines.

@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-23
+
+Brings the plugin up to date with Antigravity CLI 1.6.3 (tested on 1.6.3).
+
+### Added
+- `/agy:usage` (`agy-run.sh usage`): remaining account quota per model
+  group and when each limit resets, from `agy usage --json` (agy 1.5.22+).
+- `/agy:cleanup --conversations`: also permanently deletes the agy
+  conversations the removed runs started, using `agy conversations clean`
+  (agy 1.5.19+). Conversations a run only resumed, or that a running run
+  still uses, are kept, as are those of runs recorded before this version.
+- Claude sees the models available on your account in every session: a new
+  SessionStart hook (`session-models.sh`) adds the live `agy models` ids to
+  its context. `AGY_NO_SESSION_MODELS=1` turns it off.
+- `/agy:models --refresh` refetches the list cached for the session.
+- Guidance: agy reads PDFs, Office files, spreadsheets, audio and video by
+  path (agy 1.6.1+); retry an exit `3` only when agy's `AGY_ERROR` line says
+  `"retryable":true`; check `/agy:usage` before large delegations.
+
+### Changed
+- `/agy:help` lists every command with what it is for and an example. The
+  full reference (flags, exit codes, settings) moved to `/agy:help --all`.
+- Model guidance and examples use the Gemini Helium and Gemini Hydrogen
+  lines. Claude, Gemini Flash and GPT-OSS models are described as available
+  only on some accounts.
+- `/agy:setup` and the "not authenticated" error point to `agy login`
+  (`--no-browser` over SSH).
+- `/agy:setup` recommends agy 1.6.2 or newer: older versions can hang when a
+  run ends with an error, or silently delete text on a malformed file edit.
+- `--effort none` is documented; agy rejects levels a model does not offer.
+
+### Fixed
+- `/agy:models` compares versions that sit in the middle of a model id
+  (`gemini-4-hydrogen-high`), so an older generation is marked as such.
+- `ask --read-only` works after agy-native flags too; agy used to reject it
+  as an unknown flag.
+- An unknown `--conversation` id no longer prints a "follow up with" line
+  for the conversation that does not exist.
+
 ## [0.0.9] - 2026-11-25
 
 ### Added

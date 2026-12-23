@@ -23,7 +23,7 @@ The wrapper:
 - Verifies auth (`GEMINI_API_KEY`/`GOOGLE_API_KEY`, `AGY_ADC_AUTH`, or a
   Google sign-in, checked by asking `agy models` once per session).
 - With `--read-only` (a wrapper flag, not agy's), denies agy's file-edit
-  tool for the run via `--settings`. `/agy:ask` and `review` use it; a
+  tools (`write_file`, `edit_file`) for the run via `--settings`. `/agy:ask` and `review` use it; a
   delegated task does not, since it is expected to edit.
 - Reads the prompt from stdin (or positional argument) and runs `agy -p`
   non-interactively.
@@ -52,9 +52,9 @@ Pass agy-native flags through to the wrapper.
 
 ## Model selection
 
-Pass the model's exact identifier (e.g. `gemini-3.8-flash-high`,
-`claude-opus-4-6-thinking`) or canonical display label (e.g.
-`"Claude Opus 4.6 (Thinking)"`).
+Pass the model's exact identifier (e.g. `gemini-helium-high`,
+`gemini-4-hydrogen-xhigh`) or canonical display label (e.g.
+`"Gemini Hydrogen (XHigh)"`).
 
 Run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/agy-run.sh" models` (or `/agy:models`)
 for the full list of available models and curated recommendations.
@@ -63,7 +63,7 @@ for the full list of available models and curated recommendations.
 
 Run `agy --help` for the full list. Useful ones:
 
-- `--effort <low|medium|high|xhigh|max>` — reasoning effort for this call.
+- `--effort <none|low|medium|high|xhigh|max>` — reasoning effort for this call.
 - `--conversation <id>` — continue a previous agy conversation.
 - `--sandbox` — extra-restrictive execution; only when the user asked for it.
 - `--print-timeout 10m` — cap the run. The wrapper defaults review to 15m

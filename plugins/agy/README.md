@@ -7,13 +7,13 @@ full usage, see the [repo-level README](../../README.md).
 
 - `commands/` — slash commands: `/agy:setup`, `/agy:ask`, `/agy:delegate`,
   `/agy:research`, `/agy:review`, `/agy:image`, `/agy:models`,
-  `/agy:status`, `/agy:cleanup`, `/agy:help`.
+  `/agy:usage`, `/agy:status`, `/agy:cleanup`, `/agy:help`.
 - `agents/runner.md` — the `agy:runner` subagent (thin forwarder around the
   Antigravity CLI).
 - `skills/antigravity-cli/` — internal runtime skill, used only inside the
   `agy:runner` subagent.
 - `scripts/agy-run.sh` — bash wrapper that locates `agy`, checks auth,
-  invokes `agy -p`, and implements the `status` and `cleanup` subcommands.
+  invokes `agy -p`, and implements the `usage`, `status` and `cleanup` subcommands.
 - `scripts/agy-stream.py` — processes agy's `--output-format stream-json`
   events: early conversation id, per-run progress log and status file,
   final reply and `[agy] summary:` line.
@@ -21,7 +21,8 @@ full usage, see the [repo-level README](../../README.md).
   uses for `/agy:models`.
 - `skills/usage-guide/` — when to use which command, model and flag.
 - `hooks/hooks.json` — SessionStart hooks: `scripts/check-update.sh` (update
-  notice) and `scripts/session-guide.sh` (injects a compact usage guide).
+  notice) and `scripts/session-guide.sh` (injects a compact usage guide)
+  and `scripts/session-models.sh` (injects the live model list).
 
 ## Why this layout
 

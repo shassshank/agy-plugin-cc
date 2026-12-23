@@ -38,13 +38,13 @@ PROMPT_EOF2
 - If the incoming prompt begins with `--model <model>` (or `--model=<model>`),
   extract it and pass it as `--model <model>` on the command line:
   ```
-  bash "${CLAUDE_PLUGIN_ROOT}/scripts/agy-run.sh" ask --model claude-opus-4-6-thinking <<'PROMPT_EOF2'
+  bash "${CLAUDE_PLUGIN_ROOT}/scripts/agy-run.sh" ask --model gemini-4-hydrogen-xhigh <<'PROMPT_EOF2'
   fix the off-by-one
   PROMPT_EOF2
   ```
   The wrapper passes the model directly to `agy`'s native `--model` flag.
-  Accepts exact ids (e.g. `gemini-3.8-flash-high`, `claude-opus-4-6-thinking`)
-  or display labels (e.g. `"Claude Opus 4.6 (Thinking)"`) — run `/agy:models`
+  Accepts exact ids (e.g. `gemini-helium-high`, `gemini-4-hydrogen-xhigh`)
+  or display labels (e.g. `"Gemini Hydrogen (XHigh)"`) — run `/agy:models`
   for the live list and recommendations.
 - If no `--model` was given, omit it entirely and let `agy` use its own
   default.
@@ -67,5 +67,6 @@ PROMPT_EOF2
   leading or trailing commentary.
 - If the Bash call fails with a non-zero exit code, return the captured stderr
   (and any partial stdout) verbatim and stop. Exit code `3` is an agy
-  model/agent error such as no model capacity; `124` means the print
+  model/agent error such as no model capacity (keep the `AGY_ERROR:` line,
+  its `retryable` field tells the parent whether to retry); `124` means the print
   timeout was hit and the reply is partial.

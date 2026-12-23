@@ -42,6 +42,9 @@ state = {
     # runs and `cleanup --stop` can end agy (a child of the wrapper).
     "claude_session": os.environ.get("AGY_CLAUDE_SESSION", ""),
     "wrapper_pid": int(os.environ.get("AGY_WRAPPER_PID") or 0) or None,
+    # True when the run continued an existing conversation, which may be the
+    # user's own: `cleanup --conversations` never deletes those.
+    "resumed": os.environ.get("AGY_RUN_RESUMED") != "0",
     "cwd": os.getcwd(),
     "model": "",
     "conversation_id": "",
@@ -236,7 +239,9 @@ def finish(result):
         resp = result.get("response") or ""
     out.write(resp if resp.endswith("\n") or not resp else resp + "\n")
     cid = result.get("conversation_id") or state["conversation_id"]
-    if cid:
+    # An error before any turn (e.g. unknown --conversation id) leaves
+    # nothing to follow up on.
+    if cid and not (result.get("status") == "ERROR" and result.get("num_turns") == 0):
         out.write("\n[agy] conversation: %s (follow up with --conversation %s)\n" % (cid, cid))
     out.flush()
     denied = result.get("denied_actions")

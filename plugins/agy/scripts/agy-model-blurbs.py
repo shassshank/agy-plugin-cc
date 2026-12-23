@@ -40,18 +40,18 @@ def parse(model_id):
             break
 
     if version is None:
-        # A run of trailing bare-digit tokens, e.g. "4", "6" -> (4, 6),
-        # consuming one token per digit group.
-        digit_run = []
-        i = len(tokens) - 1
-        while i >= 0 and tokens[i].isdigit():
-            digit_run.append(int(tokens[i]))
-            i += -1
-        if digit_run:
-            digit_run.reverse()
-            version = tuple(digit_run)
-            version_idx = i + 1
-            version_token_count = len(digit_run)
+        # The first run of bare-digit tokens, trailing or not, e.g.
+        # claude-opus-4-6 -> (4, 6), gemini-4-hydrogen -> (4,).
+        for i, tok in enumerate(tokens):
+            if not tok.isdigit():
+                continue
+            end = i
+            while end < len(tokens) and tokens[end].isdigit():
+                end += 1
+            version = tuple(int(t) for t in tokens[i:end])
+            version_idx = i
+            version_token_count = end - i
+            break
 
     family_tokens = list(tokens)
     if version_idx is not None:
