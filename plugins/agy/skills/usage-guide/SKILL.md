@@ -13,7 +13,7 @@ Decision aid for delegating tasks from Claude Code to Google Antigravity CLI (`a
 - **Model diversity & sanity checks**: Delegate difficult debugging problems, math/logic proofs, or architecture validation to Gemini models via `/agy:ask` or `/agy:delegate`.
 - **Background research**: Offload deep investigations and exploration with `/agy:research --background` to continue local development without blocking this session.
 - **Multimodal reasoning**: Analyze screenshots, UI layouts, or visual artifacts by passing image paths to Gemini's native multimodal context.
-- **Documents and media**: agy reads PDFs, Office/OpenDocument files, spreadsheets, audio and video from a path (agy 1.6.1+, within the model's supported formats). Name the pages, sheet or time range that matters.
+- **Documents and media**: agy reads PDFs, Office/OpenDocument files, spreadsheets, audio and video from a path (agy 1.6.1+, within the model's supported formats). Name the pages, sheet or time range that matters. Before agy 1.6.4, a time range starting past the end of a clip could break the rest of that conversation; if it did, start a new one.
 
 ## When NOT to delegate
 - **Trivial edits & quick lookups**: Simple file reads, regex searches, small typos, or single-line fixes are faster to execute directly in-session without CLI handoff latency.
@@ -71,6 +71,7 @@ Flags go before the prompt text; the wrapper forwards them to `agy`. A compact v
 | Done using agy for the current task (results relayed, nothing pending) | `/agy:cleanup` — removes this session's finished run records; `--conversation <id>` still works afterwards | leaving records behind; `--all` or `--stop` unless the user asked or you abandoned a run of yours |
 | Large or repeated delegations, or a quota error | `/agy:usage` for what is left and when it resets | retrying into an exhausted limit |
 | User wants agy's conversations gone too | `/agy:cleanup --conversations` (permanent; only those the plugin started) | using it unprompted |
+| User finds plugin runs cluttering agy's `/resume` list or Agent View | agy's `/config` → `Show Headless Sessions` off (agy 1.6.4+); follow-ups by id still work | deleting conversations just to hide them |
 | "How is the agy task going?" / checking a background delegation | `/agy:status` (step progress, tool calls, edited files, last activity); `/agy:status <id>` for its log | waiting blindly, or starting a second copy |
 
 ## Token efficiency

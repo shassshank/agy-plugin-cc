@@ -33,6 +33,9 @@ What it does:
   removed runs started (agy 1.5.19+). Conversations a run only resumed, or
   that a running run still uses, are kept. This cannot be undone and ends
   `--conversation <id>` follow-ups, so only use it when the user asks.
+  If the user only wants plugin runs out of agy's `/resume` list or Agent
+  View, suggest turning off `Show Headless Sessions` in agy's `/config`
+  (agy 1.6.4+) instead: it hides them without deleting anything.
 
 Without `--conversations`, agy's own conversation history stays and
 `--conversation <id>` follow-ups keep working after cleanup.

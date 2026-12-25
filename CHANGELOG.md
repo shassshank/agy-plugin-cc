@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-25
+
+Checked against Antigravity CLI 1.6.4. Its changes need no changes to how the
+plugin calls agy; 1.6.2 stays the oldest recommended version.
+
+### Added
+- How to hide plugin runs from agy's `/resume` list and Agent View without
+  deleting them: `Show Headless Sessions` in agy's `/config` (agy 1.6.4+).
+- Guidance: before agy 1.6.4, a video or audio time range starting past the
+  end of the file could break the rest of that conversation.
+
+### Fixed
+- `agy-run.sh ask` and `review` accept the prompt after agy-native flags
+  (`ask --effort low "question"`). `ask` used to stop with "requires a
+  prompt", and `review` passed the focus text to agy as a stray argument.
+- The plugin description lists `/agy:usage`, `/agy:status` and
+  `/agy:cleanup`, and the website gives the right number of commands.
+
 ## [1.0.0] - 2026-12-23
 
 Brings the plugin up to date with Antigravity CLI 1.6.3 (tested on 1.6.3).

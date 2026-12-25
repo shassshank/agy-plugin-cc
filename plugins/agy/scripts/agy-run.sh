@@ -471,6 +471,30 @@ if not groups:
   return "$rc"
 }
 
+# take_trailing_prompt <args...>: for `ask --effort low "the prompt"`, where
+# the prompt follows agy-native flags and stdin is empty. Sets
+# TRAILING_PROMPT to the last argument and REST_ARGS to the others; fails
+# when the last argument is a flag or a flag's value.
+take_trailing_prompt() {
+  TRAILING_PROMPT=""
+  REST_ARGS=()
+  [ $# -ge 2 ] || return 1
+  local last="${!#}" n=$(($# - 1))
+  local before="${!n}"
+  if [ "$before" = "--" ]; then
+    n=$((n - 1))
+  else
+    case "$last" in ''|-*) return 1 ;; esac
+    case "$before" in
+      --add-dir|--agent|--conversation|-r|--resume|--effort|--hub-port|\
+      --input-format|--json-schema|--log-file|--mode|--model|\
+      --output-format|--print-timeout|--project|--settings) return 1 ;;
+    esac
+  fi
+  TRAILING_PROMPT="$last"
+  REST_ARGS=("${@:1:$n}")
+}
+
 cmd_ask() {
   local model=""
   local model_flag_seen=0
@@ -509,6 +533,10 @@ cmd_ask() {
   elif [ ! -t 0 ]; then
     prompt="$(cat)"
     prompt="${prompt%$'\n'}"
+  fi
+  if [ -z "$prompt" ] && take_trailing_prompt "$@"; then
+    prompt="$TRAILING_PROMPT"
+    set -- "${REST_ARGS[@]+"${REST_ARGS[@]}"}"
   fi
 
   if [ -z "$prompt" ]; then
@@ -585,6 +613,10 @@ cmd_review() {
   elif [ ! -t 0 ]; then
     focus="$(cat)"
     focus="${focus%$'\n'}"
+  fi
+  if [ -z "$focus" ] && take_trailing_prompt "$@"; then
+    focus="$TRAILING_PROMPT"
+    set -- "${REST_ARGS[@]+"${REST_ARGS[@]}"}"
   fi
   focus="${focus:-Please review the following diff for correctness, edge cases, security issues, and style.}"
 

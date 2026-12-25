@@ -54,7 +54,7 @@ just Bash and `agy`.
   on first run.
 - **Auth** for `agy`: Google sign-in (`agy login`;
   stored in the OS keychain), `GEMINI_API_KEY` exported in your shell, or
-  Application Default Credentials with `AGY_ADC_AUTH`. Tested on agy 1.6.3;
+  Application Default Credentials with `AGY_ADC_AUTH`. Tested on agy 1.6.4;
   1.6.2 or newer recommended.
 - **Bash** and **git** in `PATH`. macOS, Linux, or WSL.
 
@@ -183,7 +183,20 @@ those conversations for good as well, ask for it explicitly:
 ```
 
 Only conversations the removed runs started are deleted. One that a run
-merely resumed with `--conversation` may be yours, so it is kept.
+merely resumed with `--conversation` may be yours, so it is kept. On agy
+1.6.4+ this also gives the freed space in agy's conversation database back
+to your disk.
+
+### Keep plugin runs out of your own agy history
+
+Every plugin run is a headless agy conversation, so it appears in agy's
+`/resume` list and Agent View next to your own. On agy 1.6.4+ you can hide
+them: in `agy`, open `/config` and turn off `Show Headless Sessions`
+(`"showHeadlessSessions": false` in agy's `settings.json`). This applies to
+runs started on 1.6.4 or later. `/resume <id>`, `agy --continue` and the
+plugin's `--conversation <id>` follow-ups still reach them. Remote Control
+lists, notifications and conversation search already leave them out until you
+send a message in one interactively.
 
 ### Check your quota
 
